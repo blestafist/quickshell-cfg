@@ -28,14 +28,27 @@ PanelWindow {
     property bool wifiOpened: false
     property bool vpnOpened: false
     property bool powerOpened: false
+    property bool calendarOpened: false
     property string islandMode: "music"
     readonly property bool calculatorOpened: islandMode === "calculator"
     readonly property bool clipboardOpened: islandMode === "clipboard"
     readonly property bool centerExpanded: calculatorOpened || clipboardOpened
     readonly property bool wallpaperOpened: wallpaperPicker.opened
-    property bool menuOpened: wifiOpened || vpnOpened || powerOpened || centerExpanded || wallpaperOpened
+    property bool menuOpened: wifiOpened || vpnOpened || powerOpened || calendarOpened || centerExpanded || wallpaperOpened
+    onCalendarOpenedChanged: {
+        if (calendarOpened) {
+            wallpaperPicker.close()
+            islandMode = "music"
+            wifiOpened = false
+            vpnOpened = false
+            powerOpened = false
+            if (launcher) launcher.close()
+            Qt.callLater(() => calendarPanel.activate())
+        }
+    }
     onClipboardOpenedChanged: {
         if (clipboardOpened) {
+            calendarOpened = false
             wallpaperPicker.close()
             wifiOpened = false
             vpnOpened = false
@@ -46,6 +59,7 @@ PanelWindow {
     }
     onCalculatorOpenedChanged: {
         if (calculatorOpened) {
+            calendarOpened = false
             wallpaperPicker.close()
             wifiOpened = false
             vpnOpened = false
@@ -56,6 +70,7 @@ PanelWindow {
     }
     onWifiOpenedChanged: {
         if (wifiOpened) {
+            calendarOpened = false
             wallpaperPicker.close()
             islandMode = "music"
             vpnOpened = false
@@ -65,6 +80,7 @@ PanelWindow {
     }
     onVpnOpenedChanged: {
         if (vpnOpened) {
+            calendarOpened = false
             wallpaperPicker.close()
             islandMode = "music"
             wifiOpened = false
@@ -74,6 +90,7 @@ PanelWindow {
     }
     onPowerOpenedChanged: {
         if (powerOpened) {
+            calendarOpened = false
             wallpaperPicker.close()
             islandMode = "music"
             wifiOpened = false
@@ -118,6 +135,11 @@ PanelWindow {
         function disconnect() { vpnService.disconnect() }
     }
     IpcHandler {
+        target: "calendar"
+        function toggle() { root.calendarOpened = !root.calendarOpened }
+        function close() { root.calendarOpened = false }
+    }
+    IpcHandler {
         target: "wifi"
         function toggle() { root.wifiOpened = !root.wifiOpened }
         function close() { root.wifiOpened = false }
@@ -144,7 +166,7 @@ PanelWindow {
     // Keep the layer surface stable; only the island and its input region animate.
     implicitHeight: screen ? screen.height : 1080
     color: "transparent"
-    WlrLayershell.keyboardFocus: centerExpanded || wallpaperPicker.presented || powerOpened ? WlrKeyboardFocus.Exclusive : menuOpened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: centerExpanded || wallpaperPicker.presented || powerOpened || calendarOpened ? WlrKeyboardFocus.Exclusive : menuOpened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region {
         width: root.width
         height: wallpaperPicker.presented ? root.height : root.barHeight
@@ -155,7 +177,20 @@ PanelWindow {
 
     Item {
         id: leftCluster
-        property real targetWidth: leftContent.width + root.edgeRadius + 18
+        property real targetWidth: root.calendarOpened ? Math.max(leftContent.width + root.edgeRadius + 18, calendarPanel.implicitWidth + 32) : leftContent.width + root.edgeRadius + 18
+        property real targetHeight: root.barHeight + (root.calendarOpened ? calendarPanel.implicitHeight : 0)
+        onTargetHeightChanged: {
+            leftIslandHeightAnimation.stop()
+            if (!Config.ShellConfig.animationsEnabled) {
+                height = targetHeight
+                return
+            }
+            leftIslandHeightAnimation.from = height
+            leftIslandHeightAnimation.to = targetHeight
+            leftIslandHeightAnimation.duration = root.calendarOpened ? 420 : 280
+            leftIslandHeightAnimation.easing.type = targetHeight > height ? Easing.OutBack : Easing.OutCubic
+            leftIslandHeightAnimation.start()
+        }
 
         function animateWidth() {
             leftIslandWidthAnimation.stop()
@@ -182,6 +217,11 @@ PanelWindow {
             target: leftCluster
             property: "width"
         }
+        NumberAnimation {
+            id: leftIslandHeightAnimation
+            target: leftCluster
+            property: "height"
+        }
 
         Shape {
             width: parent.width + root.joinRadius
@@ -202,6 +242,26 @@ PanelWindow {
                 PathLine { x: leftCluster.width; y: leftCluster.height - root.edgeRadius }
                 PathQuad { x: leftCluster.width - root.edgeRadius; y: leftCluster.height; controlX: leftCluster.width; controlY: leftCluster.height }
                 PathLine { x: 0; y: leftCluster.height }
+            }
+        }
+
+        Item {
+            y: root.barHeight
+            width: parent.width
+            height: Math.max(0, parent.height - root.barHeight - 8)
+            clip: true
+            CalendarPanel {
+                id: calendarPanel
+                x: 16
+                width: implicitWidth
+                height: implicitHeight
+                visible: parent.height > 0
+                enabled: root.calendarOpened
+                opacity: root.calendarOpened ? 1 : 0
+                y: root.calendarOpened ? 0 : -12
+                Behavior on opacity { NumberAnimation { duration: Config.ShellConfig.animationsEnabled ? 180 : 0 } }
+                Behavior on y { NumberAnimation { duration: Config.ShellConfig.animationsEnabled ? (root.calendarOpened ? 420 : 280) : 0; easing.type: root.calendarOpened ? Easing.OutBack : Easing.OutCubic } }
+                onCloseRequested: root.calendarOpened = false
             }
         }
     }
@@ -280,7 +340,13 @@ PanelWindow {
                 id: clockMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.showFullDate = !root.showFullDate
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton)
+                        root.calendarOpened = !root.calendarOpened
+                    else
+                        root.showFullDate = !root.showFullDate
+                }
             }
         }
     }
@@ -663,6 +729,7 @@ PanelWindow {
         seedWidth: leftCluster.width
         barHeight: root.barHeight
         onOpening: {
+            root.calendarOpened = false
             root.wifiOpened = false
             root.vpnOpened = false
             root.powerOpened = false

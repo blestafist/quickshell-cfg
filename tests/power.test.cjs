@@ -10,8 +10,8 @@ test('power actions use elogind and keep guarded suspend', () => {
     assert.match(overlay, /\["loginctl", "reboot"\]/);
     assert.match(overlay, /"lock-and-suspend"/);
     assert.match(locker, /\["loginctl", "suspend"\]/);
-    // elogind's sleep hook calls lockctl status without WAYLAND_DISPLAY.
-    assert.match(lockctl, /ipc --any-display -p/);
+    // elogind's sleep hook calls lockctl status without WAYLAND_DISPLAY/LANG.
+    assert.match(lockctl, /LC_ALL=C\.UTF-8.*ipc --any-display -p/);
     assert.doesNotMatch(overlay + locker, /systemctl/);
 });
 

@@ -5,10 +5,13 @@ const fs = require('node:fs');
 test('power actions use elogind and keep guarded suspend', () => {
     const overlay = fs.readFileSync('modules/power/PowerOverlay.qml', 'utf8');
     const locker = fs.readFileSync('lock.qml', 'utf8');
+    const lockctl = fs.readFileSync('scripts/lockctl', 'utf8');
     assert.match(overlay, /\["loginctl", "poweroff"\]/);
     assert.match(overlay, /\["loginctl", "reboot"\]/);
     assert.match(overlay, /"lock-and-suspend"/);
     assert.match(locker, /\["loginctl", "suspend"\]/);
+    // elogind's sleep hook calls lockctl status without WAYLAND_DISPLAY.
+    assert.match(lockctl, /ipc --any-display -p/);
     assert.doesNotMatch(overlay + locker, /systemctl/);
 });
 

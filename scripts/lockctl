@@ -9,7 +9,8 @@ case "$action" in
     *) printf '%s\n' 'Usage: lockctl {lock|wait|lock-and-suspend|status}' >&2; exit 2 ;;
 esac
 
-ipc() { timeout 3s quickshell --no-color ipc -p "$config" call locker "$@"; }
+# --any-display: elogind's sleepy hook runs status without WAYLAND_DISPLAY.
+ipc() { timeout 3s quickshell --no-color ipc --any-display -p "$config" call locker "$@"; }
 if [[ $action == status ]]; then ipc status; exit; fi
 
 : "${XDG_RUNTIME_DIR:?A private XDG_RUNTIME_DIR is required}"

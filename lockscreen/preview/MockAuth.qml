@@ -10,10 +10,11 @@ QtObject {
     property bool coolingDown: false
     property string statusMessage: "Mock authentication only. Use any sample text."
     property string prompt: "Sample password"
-    readonly property bool canBegin: !active
+    readonly property bool canBegin: !active && !coolingDown
     readonly property bool canRespond: waiting
 
     function begin() {
+        if (!canBegin) return
         active = true
         waiting = true
         failed = false
@@ -29,12 +30,20 @@ QtObject {
         } else {
             waiting = active = false
             failed = true
+            coolingDown = true
             statusMessage = "Mock failure. Continue to try again."
+            retryTimer.restart()
         }
     }
     function reset() {
-        waiting = active = failed = false
+        retryTimer.stop()
+        waiting = active = failed = coolingDown = false
         clearInput()
         statusMessage = "Preview reset. No session was locked."
+    }
+
+    property Timer retryTimer: Timer {
+        interval: 1200
+        onTriggered: mock.coolingDown = false
     }
 }

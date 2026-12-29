@@ -3,9 +3,11 @@ import QtQuick.Window
 import Quickshell
 import "lockscreen" as Locker
 import "lockscreen/preview"
+import "services" as Services
 
 ShellRoot {
     MockAuth { id: mockAuth }
+    Services.Palette { id: palette }
     Window {
         visible: true
         width: 1200

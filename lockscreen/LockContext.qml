@@ -14,7 +14,7 @@ Scope {
     property bool responseVisible: false
     property bool failed: false
     property bool coolingDown: false
-    property string statusMessage: "Press Continue to sign in"
+    property string statusMessage: "Enter your password to unlock"
     property string prompt: "Authentication"
     readonly property bool active: pam.active
     readonly property bool canBegin: permitted && !active && !coolingDown && !succeeded
@@ -23,7 +23,7 @@ Scope {
     function begin() {
         if (!canBegin) return
         failed = false
-        statusMessage = "Waiting for authentication service..."
+        statusMessage = "Starting authentication..."
         if (!pam.start()) failure("Authentication service unavailable")
     }
 
@@ -42,7 +42,7 @@ Scope {
         succeeded = false
         failed = false
         coolingDown = false
-        statusMessage = "Press Continue to sign in"
+        statusMessage = "Enter your password to unlock"
         clearInput()
     }
 
@@ -71,7 +71,7 @@ Scope {
             root.clearInput()
             if (result === PamResult.Success && root.permitted) {
                 root.succeeded = true
-                root.statusMessage = "Welcome back"
+                root.statusMessage = "Unlocked"
                 root.authenticated()
             } else {
                 root.failure(result === PamResult.Error ? "Authentication service unavailable" : "Authentication failed. Try again.")

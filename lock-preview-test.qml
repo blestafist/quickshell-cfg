@@ -3,6 +3,7 @@ import QtQuick.Window
 import Quickshell
 import "lockscreen"
 import "lockscreen/preview"
+import "services" as Services
 
 ShellRoot {
     Component.onCompleted: {
@@ -12,6 +13,7 @@ ShellRoot {
             throw new Error(component.errorString())
     }
     MockAuth { id: mock }
+    Services.Palette { id: palette }
     Window {
         id: window
         visible: true

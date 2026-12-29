@@ -7,123 +7,163 @@ import "../../theme" as Theme
 FocusScope {
     id: card
     required property var auth
-    implicitWidth: 420
-    // Reserve prompt space so a multi-step PAM conversation never shifts the form.
-    implicitHeight: 324
+    property bool compact: false
+    property bool autoStart: true
+    readonly property int fieldSize: compact ? 56 : 76
+    readonly property bool readyToSubmit: auth.canRespond && response.text.length > 0
+    readonly property string promptLabel: {
+        let text = String(auth.waiting ? (auth.prompt || "") : "").replace(/[:：]\s*$/, "").trim()
+        if (!text || text === "Authentication")
+            return auth.responseVisible ? "Response" : "Password"
+        return text
+    }
+    readonly property string statusLine: auth.waiting && !auth.failed
+        ? ""
+        : auth.statusMessage === "Enter your password to unlock" ? "" : auth.statusMessage
+    implicitWidth: 560
+    implicitHeight: column.implicitHeight
+
+    function startIfReady() {
+        if (card.autoStart && card.auth.canBegin)
+            card.auth.begin()
+    }
+
+    function focusInput() {
+        if (!card.autoStart)
+            return
+        if (card.auth.canRespond)
+            response.forceActiveFocus()
+        else
+            submit.forceActiveFocus()
+    }
+
+    Component.onCompleted: {
+        if (!card.autoStart)
+            return
+        Qt.callLater(card.startIfReady)
+        Qt.callLater(card.focusInput)
+    }
 
     Column {
-        id: content
+        id: column
         width: parent.width
-        spacing: 16
+        spacing: card.compact ? 8 : 10
+
+        Row {
+            width: parent.width
+            height: card.fieldSize
+            spacing: card.compact ? 8 : 12
+
+            TextField {
+                id: response
+                objectName: "responseInput"
+                width: parent.width - submit.width - parent.spacing
+                height: parent.height
+                enabled: card.auth.canRespond
+                echoMode: card.auth.responseVisible ? TextInput.Normal : TextInput.Password
+                passwordMaskDelay: 0
+                maximumLength: Config.LockConfig.maxSecretLength
+                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                placeholderText: card.promptLabel
+                placeholderTextColor: Theme.Theme.textSecondary
+                Accessible.name: card.auth.prompt
+                color: Theme.Theme.textPrimary
+                selectionColor: Theme.Theme.accent
+                selectedTextColor: Theme.Theme.accentText
+                font.family: "Roboto"
+                font.pixelSize: card.compact ? 16 : 22
+                font.weight: Font.Regular
+                leftPadding: card.compact ? 20 : 28
+                rightPadding: card.compact ? 16 : 22
+                verticalAlignment: TextInput.AlignVCenter
+                passwordCharacter: "•"
+                onAccepted: if (card.auth.canRespond) card.auth.respond(text)
+                Keys.onEscapePressed: {
+                    clear()
+                    if (card.auth.active || card.auth.coolingDown || card.auth.failed)
+                        card.auth.reset()
+                }
+                background: Rectangle {
+                    radius: height / 2
+                    color: Qt.rgba(Theme.Theme.surface.r, Theme.Theme.surface.g, Theme.Theme.surface.b, 0.76)
+                    border.width: response.activeFocus ? 2 : 1
+                    border.color: card.auth.failed
+                        ? Qt.rgba(Theme.Theme.danger.r, Theme.Theme.danger.g, Theme.Theme.danger.b, 0.8)
+                        : response.activeFocus
+                            ? Theme.Theme.accent
+                            : Qt.rgba(Theme.Theme.textPrimary.r, Theme.Theme.textPrimary.g, Theme.Theme.textPrimary.b, 0.14)
+                    Behavior on border.color {
+                        enabled: Config.LockConfig.animationsEnabled
+                        ColorAnimation { duration: 140 }
+                    }
+                }
+            }
+
+            Button {
+                id: submit
+                width: card.fieldSize
+                height: card.fieldSize
+                enabled: card.auth.canBegin || card.readyToSubmit
+                Accessible.name: "Unlock"
+                onClicked: card.auth.waiting ? card.auth.respond(response.text) : card.auth.begin()
+                scale: down ? 0.94 : 1
+                Behavior on scale {
+                    enabled: Config.LockConfig.animationsEnabled
+                    NumberAnimation { duration: down ? 80 : 160; easing.type: Easing.OutCubic }
+                }
+                contentItem: Text {
+                    text: "→"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: submit.enabled ? Theme.Theme.accentText : Theme.Theme.textMuted
+                    font.family: "Roboto"
+                    font.pixelSize: card.compact ? 22 : 30
+                    font.weight: Font.Medium
+                }
+                background: Rectangle {
+                    radius: width / 2
+                    color: submit.enabled ? Theme.Theme.accent : Theme.Theme.surfaceRaised
+                    border.width: submit.visualFocus ? 2 : 0
+                    border.color: Theme.Theme.textPrimary
+                    opacity: submit.down ? 0.82 : submit.hovered ? 0.92 : 1
+                    Behavior on color {
+                        enabled: Config.LockConfig.animationsEnabled
+                        ColorAnimation { duration: 140 }
+                    }
+                    Behavior on opacity {
+                        enabled: Config.LockConfig.animationsEnabled
+                        NumberAnimation { duration: 120 }
+                    }
+                }
+            }
+        }
 
         Text {
             width: parent.width
-            text: "Welcome back,"
-            color: Theme.Theme.textSecondary
-            font.family: "Product Sans"
-            font.pixelSize: 24
-        }
-        Text {
-            width: parent.width
-            text: Quickshell.env("USER") || "user"
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: Theme.Theme.textPrimary
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 32
-            font.weight: Font.DemiBold
-        }
-        Text {
-            width: parent.width
-            height: 48
-            text: card.auth.statusMessage
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
+            height: card.compact ? 18 : 24
+            text: card.statusLine
             color: card.auth.failed ? Theme.Theme.danger : Theme.Theme.textSecondary
-            font.family: "Product Sans"
-            font.pixelSize: 16
+            font.family: "Roboto"
+            font.pixelSize: card.compact ? 12 : 15
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            opacity: text.length > 0 ? 1 : 0
             Accessible.role: Accessible.StaticText
             Accessible.name: text
-        }
-
-        TextField {
-            id: response
-            objectName: "responseInput"
-            width: parent.width
-            height: 56
-            opacity: card.auth.waiting ? 1 : 0
-            enabled: card.auth.canRespond
-            echoMode: card.auth.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordMaskDelay: 0
-            maximumLength: Config.LockConfig.maxSecretLength
-            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-            placeholderText: card.auth.responseVisible ? "Response" : "Secret response"
-            Accessible.name: card.auth.prompt
-            color: Theme.Theme.textPrimary
-            placeholderTextColor: Theme.Theme.textMuted
-            selectionColor: Theme.Theme.accent
-            selectedTextColor: Theme.Theme.accentText
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 16
-            leftPadding: 18
-            rightPadding: 18
-            background: Rectangle {
-                radius: 18
-                color: Theme.Theme.background
-                border.width: 1
-                border.color: response.activeFocus ? Theme.Theme.accent : Theme.Theme.surfaceHover
-                Behavior on border.color { ColorAnimation { duration: 160 } }
-            }
-            onAccepted: card.auth.respond(text)
-            Behavior on opacity { NumberAnimation { duration: Config.LockConfig.animationsEnabled ? 140 : 0 } }
-            Keys.onEscapePressed: { clear(); card.auth.reset() }
-        }
-
-        Button {
-            id: submit
-            width: parent.width
-            height: 48
-            enabled: card.auth.canBegin || (card.auth.canRespond && response.text.length > 0)
-            text: card.auth.waiting ? "Continue" : card.auth.active ? "Authenticating..." : card.auth.coolingDown ? "Please wait..." : "Continue"
-            Accessible.name: text
-            onClicked: card.auth.waiting ? card.auth.respond(response.text) : card.auth.begin()
-            contentItem: Text {
-                text: submit.text
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                color: submit.enabled ? Theme.Theme.accentText : Theme.Theme.textSecondary
-                font.family: "Product Sans"
-                font.pixelSize: 16
-                font.weight: Font.DemiBold
-            }
-            background: Rectangle {
-                radius: 24
-                color: submit.enabled ? Theme.Theme.accent : Theme.Theme.surfaceRaised
-                border.width: submit.activeFocus ? 2 : 0
-                border.color: Theme.Theme.textPrimary
-                opacity: submit.down ? 0.75 : submit.hovered ? 0.9 : 1
-                // Keep foreground/background contrast stable when availability changes.
-                Behavior on opacity { NumberAnimation { duration: 120 } }
-            }
-        }
-        Text {
-            width: parent.width
-            text: card.auth.waiting ? "Enter to continue  /  Esc to cancel" : "Your session stays here."
-            color: Theme.Theme.textMuted
-            font.family: "Product Sans"
-            font.pixelSize: 14
         }
     }
 
     Connections {
         target: card.auth
         function onClearInput() { response.clear() }
+        function onCanBeginChanged() {
+            if (card.autoStart && card.auth.canBegin)
+                Qt.callLater(card.startIfReady)
+        }
         function onWaitingChanged() {
-            if (card.auth.waiting) response.forceActiveFocus()
-            else submit.forceActiveFocus()
+            if (card.autoStart)
+                Qt.callLater(card.focusInput)
         }
     }
-    Component.onCompleted: submit.forceActiveFocus()
 }

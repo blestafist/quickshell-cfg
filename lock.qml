@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "lockscreen"
 import "lockscreen/config" as Config
+import "services" as Services
 
 ShellRoot {
     id: root
@@ -11,8 +12,25 @@ ShellRoot {
     property bool releasing: false
     property bool suspendPending: false
     property string suspendResult: "idle"
+    property double lastTick: Date.now()
 
     Component.onCompleted: Quickshell.watchFiles = false
+
+    // A wall-clock jump means the machine slept. Drop any PAM conversation
+    // that died across suspend/resume and let the card start a fresh one.
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        onTriggered: {
+            const now = Date.now()
+            if (now - root.lastTick > 4000 && !authState.succeeded && !root.releasing)
+                authState.reset()
+            root.lastTick = now
+        }
+    }
+
+    Services.Palette { id: palette }
 
     function finishUnlock() {
         if (!authState.succeeded || !sessionLock.secure || suspendPending)
